@@ -99,3 +99,90 @@ func decodeUTF8(_ data: [UInt8]) -> [Unicode.Scalar] {
     }
     return out
 }
+
+// MARK: - Units with their label positions
+
+extension Tokenizer {
+    /// The text of `labels` cut into units, each with the range of positions in `labels` it
+    /// was written from: one unit per text piece, and one per character for a run of byte
+    /// pieces (a character the model spelt in UTF-8 bytes). Control pieces and labels past
+    /// the vocabulary write nothing. The same rules as `text(_:)` apply (no space before
+    /// punctuation, the whole stripped), so the units' texts joined are `text(labels)`.
+    func units(_ labels: [Int]) -> [(text: String, range: Range<Int>)] {
+        var scalars: [Unicode.Scalar] = []
+        var owners: [Range<Int>] = []
+        var run: [UInt8] = []
+        var runPositions: [Int] = []
+        func flushRun() {
+            for (scalar, span) in decodeUTF8Spans(run) {
+                scalars.append(scalar)
+                owners.append(runPositions[span.lowerBound]..<(runPositions[span.upperBound - 1] + 1))
+            }
+            run.removeAll(keepingCapacity: true)
+            runPositions.removeAll(keepingCapacity: true)
+        }
+        for (position, label) in labels.enumerated() where label < pieces.count {
+            if case .byte(let byte) = pieces[label] {
+                run.append(byte)
+                runPositions.append(position)
+                continue
+            }
+            if !run.isEmpty { flushRun() }
+            if case .text(let text) = pieces[label] {
+                for s in text {
+                    scalars.append(s)
+                    owners.append(position..<(position + 1))
+                }
+            }
+        }
+        flushRun()
+
+        // No space before punctuation, as `text(_:)`.
+        var keptScalars: [Unicode.Scalar] = []
+        var keptOwners: [Range<Int>] = []
+        for (i, s) in scalars.enumerated() {
+            let beforePunctuation = i + 1 < scalars.count && punctuation.contains(scalars[i + 1])
+            if s.properties.isWhitespace && beforePunctuation { continue }
+            keptScalars.append(s)
+            keptOwners.append(owners[i])
+        }
+        // Stripped, as `text(_:)` strips the whole text.
+        let strip = CharacterSet.whitespacesAndNewlines
+        var lo = 0, hi = keptScalars.count
+        while lo < hi && strip.contains(keptScalars[lo]) { lo += 1 }
+        while hi > lo && strip.contains(keptScalars[hi - 1]) { hi -= 1 }
+
+        var units: [(text: String, range: Range<Int>)] = []
+        var i = lo
+        while i < hi {
+            let owner = keptOwners[i]
+            var view = String.UnicodeScalarView()
+            while i < hi && keptOwners[i] == owner {
+                view.append(keptScalars[i])
+                i += 1
+            }
+            units.append((String(view), owner))
+        }
+        return units
+    }
+}
+
+/// `decodeUTF8`, with the range of bytes each scalar was read from.
+func decodeUTF8Spans(_ data: [UInt8]) -> [(scalar: Unicode.Scalar, span: Range<Int>)] {
+    var out: [(scalar: Unicode.Scalar, span: Range<Int>)] = []
+    var i = 0
+    while i < data.count {
+        let lead = data[i]
+        let size = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4
+        if i + size <= data.count, let s = String(validating: data[i..<(i + size)], as: UTF8.self),
+           s.unicodeScalars.count == 1
+        {
+            out.append((s.unicodeScalars.first!, i..<(i + size)))
+            i += size
+        } else {
+            out.append(("\u{FFFD}", i..<(i + 1)))
+            i += 1
+        }
+    }
+    return out
+}

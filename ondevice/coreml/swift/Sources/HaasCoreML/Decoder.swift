@@ -35,6 +35,33 @@ final class Decoder {
         session.decodeChunk(projected: projected, frameOffset: 0, frames: frames, labels: &labels)
         return labels
     }
+
+    /// The labels of one clip with where each was emitted and how probable it was
+    /// (`Emission`); the labels are the same as `decode`'s.
+    func decodeWithEmissions(projected: [Float], frames: Int, mode: Int, boost: BoostingTree? = nil) -> [Emission] {
+        guard frames > 0 else { return [] }
+        let session = makeSession(mode: mode, boost: boost)
+        session.recordsEmissions = true
+        var labels: [Int] = []
+        session.decodeChunk(projected: projected, frameOffset: 0, frames: frames, labels: &labels)
+        return session.emissions
+    }
+}
+
+/// One label emitted by greedy TDT decoding, with its encoder frame and confidence.
+struct Emission: Sendable, Equatable {
+    /// The label id (never the blank).
+    let label: Int
+    /// The encoder frame the label was emitted at (`frameOffset` included).
+    let frame: Int
+    /// The duration the joint predicted with it, in encoder frames (0: the next label is
+    /// emitted at the same frame).
+    let duration: Int
+    /// The label's probability: the softmax of the joint's label logits (the blank
+    /// included), before any custom-vocabulary bonus.
+    let probability: Float
+    /// The probability of the predicted duration (softmax over the duration logits).
+    let durationProbability: Float
 }
 
 // MARK: - decoder.bin
@@ -245,6 +272,12 @@ final class DecoderSession {
     private var boostState = BoostingTree.root
     private var timeJump = 0
 
+    /// Whether `decodeChunk` records an `Emission` per label in `emissions`.
+    var recordsEmissions = false
+    private(set) var emissions: [Emission] = []
+    private var lastProbability: Float = 1
+    private var lastDurationProbability: Float = 1
+
     // Preallocated scratch (zero per-token allocations)
     private var x: [Float]
     private var normed: [Float]
@@ -288,6 +321,15 @@ final class DecoderSession {
 
     @inline(__always)
     private static func sigmoid(_ v: Float) -> Float { 1.0 / (1.0 + expf(-v)) }
+
+    /// softmax(x[0..<count])[index], computed stably.
+    private static func softmaxProbability(_ x: UnsafePointer<Float>, count: Int, of index: Int) -> Float {
+        var m = x[0]
+        for i in 1..<count where x[i] > m { m = x[i] }
+        var sum: Float = 0
+        for i in 0..<count { sum += expf(x[i] - m) }
+        return expf(x[index] - m) / sum
+    }
 
     @inline(__always)
     private static func silu(_ v: Float) -> Float { v * (1.0 / (1.0 + expf(-v))) }
@@ -543,6 +585,13 @@ final class DecoderSession {
                 durIdx = d
             }
         }
+        if recordsEmissions {
+            logits.withUnsafeBufferPointer { lp in
+                let p = lp.baseAddress!
+                lastProbability = Self.softmaxProbability(p, count: nLabels, of: token)
+                lastDurationProbability = Self.softmaxProbability(p + nLabels, count: w.nDurations, of: durIdx)
+            }
+        }
         var duration = config.durations[durIdx]
         if token == config.blankID && duration == 0 { duration = 1 }
         return (token, duration)
@@ -566,6 +615,11 @@ final class DecoderSession {
             }
             if token == blank { break }
             labels.append(token)
+            if recordsEmissions {
+                emissions.append(Emission(
+                    label: token, frame: frameOffset + labelTime, duration: duration,
+                    probability: lastProbability, durationProbability: lastDurationProbability))
+            }
             repeats = lastTime == labelTime ? repeats + 1 : 1
             lastTime = labelTime
             advance(label: token)

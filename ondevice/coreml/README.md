@@ -92,6 +92,34 @@ while stream.ready { _ = try await stream.step() }
 let finalText = try await stream.flush()
 ```
 
+### Timestamps and confidence
+
+`transcribeTimed` returns the same text as `transcribe`, with the start, end and confidence
+of each token and word. Greedy TDT decoding already knows the encoder frame each label is
+emitted at and its predicted duration, and the joint's logits give each label's probability,
+so this adds no model and no second pass (the resolution is one encoder frame, 80 ms).
+
+```swift
+let timed = try await asr.transcribeTimed(
+    audio, trailingSilence: 0.5, timeShift: -3 * asr.frameSeconds)
+for word in timed.words {
+    print(word.text, word.start, word.end, word.confidence)
+}
+```
+
+- A token starts at the frame it is emitted at and ends after its predicted duration; a
+  character spelt in byte pieces is one token. A word is a token, or Latin letters and
+  digits joined; punctuation is a word of its own.
+- Confidence is the label's probability under the joint (softmax over the labels, the
+  blank included), before any custom-vocabulary bonus; a word takes its tokens' lowest.
+- Labels come 3 to 4 frames after the sound. Compared with the word times of three other
+  engines on the same Japanese recordings, `timeShift: -3 * frameSeconds` brought the
+  word starts to within a median of about 0.08 s.
+- For clips cut right at the end of speech (diarization segments, for instance), add about
+  0.5 s of `trailingSilence`: otherwise the last words, emitted after the sound, can be lost.
+
+`haas-coreml --json` prints the timed result as JSON.
+
 ### Live transcription
 
 For a live stream such as a microphone, `LiveSession` works as `haas_asr.LiveSession` does,

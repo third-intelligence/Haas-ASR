@@ -23,13 +23,14 @@ public final class HaasTranscriber {
         public var encoder = 0.0
         public var decoder = 0.0
     }
-    public private(set) var timings = Timings()
+    public internal(set) var timings = Timings()
 
-    private let frontend: MelFrontend
-    private let encoder: Encoder
-    private let decoder: Decoder
-    private let tokenizer: Tokenizer
-    private let directory: URL
+    // internal (not private): TimedTranscription.swift uses them
+    let frontend: MelFrontend
+    let encoder: Encoder
+    let decoder: Decoder
+    let tokenizer: Tokenizer
+    let directory: URL
     private var speakerNetwork: SpeakerNetwork?  // loaded on the first enrollment
     private var textEncoder: TextEncoder?  // loaded on the first custom vocabulary
     private var boosting: (spellings: [String], alpha: Float, tree: BoostingTree)?  // the last one built
@@ -229,7 +230,7 @@ public final class HaasTranscriber {
     }
 
     /// The tree for `vocabulary`, kept for the next calls with the same words.
-    private func boostingTree(_ vocabulary: Vocabulary) throws -> BoostingTree {
+    func boostingTree(_ vocabulary: Vocabulary) throws -> BoostingTree {
         if let boosting, boosting.spellings == vocabulary.spellings, boosting.alpha == vocabulary.alpha {
             return boosting.tree
         }
@@ -249,7 +250,7 @@ public final class HaasTranscriber {
         return tree
     }
 
-    private func chunks(_ audio: [Float]) -> [Range<Int>] {
+    func chunks(_ audio: [Float]) -> [Range<Int>] {
         if frontend.validFrames(samples: audio.count) <= encoder.longestWindow { return [0..<audio.count] }
         let rate = Double(config.sampleRate)
         let longest = Double(encoder.longestWindow * config.mel.hop) / rate
@@ -260,7 +261,7 @@ public final class HaasTranscriber {
             window: Int(Self.quietWindowSeconds * rate))
     }
 
-    private func index(of mode: String?) throws -> Int {
+    func index(of mode: String?) throws -> Int {
         guard let mode else { return 0 }
         guard let i = config.modes.firstIndex(of: mode) else {
             throw HaasError.invalidInput("unknown mode \(mode); this model's modes are \(config.modes)")
