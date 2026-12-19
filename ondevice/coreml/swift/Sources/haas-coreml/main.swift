@@ -7,7 +7,7 @@ let usage = """
                        [--speaker <voiceprint.f32> | --enroll <audio> [--save-voiceprint <out.f32>]]
                        [--word <written form=reading,...> ...] [--alpha <strength>]
                        [--stream [--chunk <frames>] [--right <frames>]]
-                       [--compute-units all|cpuAndNeuralEngine|cpuAndGPU|cpuOnly] [--timing]
+                       [--compute-units all|cpuAndNeuralEngine|cpuAndGPU|cpuOnly] [--timing] [--json]
            haas-coreml <model dir> --enroll <audio> --save-voiceprint <out.f32>
 
     Transcribes audio files (WAV or any format Core Audio reads; mono 16 kHz needs no
@@ -28,6 +28,9 @@ let usage = """
     --stream transcribes with buffered streaming (models with streaming), as live audio
     would be; --chunk and --right set the chunk and the right context in encoder frames
     (80 ms each; default: the model's).
+
+    --json prints, per file, a JSON object with the text and its tokens and words, each with
+    its start and end in seconds and its confidence (offline transcription only).
     """
 
 struct Options {
@@ -39,6 +42,7 @@ struct Options {
     var saveVoiceprint: URL?
     var computeUnits: MLComputeUnits = .all
     var timing = false
+    var json = false
     var words: [String] = []
     var alpha: Float?
     var stream = false
@@ -68,6 +72,7 @@ func parse(_ args: [String]) throws -> Options {
         case "--save-voiceprint": options.saveVoiceprint = URL(fileURLWithPath: try value())
         case "--compute-units": options.computeUnits = try HaasTranscriber.computeUnits(named: try value())
         case "--timing": options.timing = true
+        case "--json": options.json = true
         case "--word": options.words.append(try value())
         case "--alpha":
             let text = try value()
@@ -83,6 +88,9 @@ func parse(_ args: [String]) throws -> Options {
     }
     if options.speaker != nil && options.enroll != nil {
         throw HaasError.invalidInput("give --speaker or --enroll, not both")
+    }
+    if options.json && options.stream {
+        throw HaasError.invalidInput("--json works with offline transcription, not --stream")
     }
     if options.saveVoiceprint != nil && options.enroll == nil {
         throw HaasError.invalidInput("--save-voiceprint needs --enroll")
@@ -131,7 +139,14 @@ func run() async throws {
         let audio = try loadAudio(url: url, sampleRate: asr.config.sampleRate)
         let start = clock.now
         let text: String
-        if options.stream {
+        if options.json {
+            let timed = try await asr.transcribeTimed(
+                audio, mode: options.mode, speakerEmbedding: speaker, vocabulary: vocabulary)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+            let body = String(decoding: try encoder.encode(timed), as: UTF8.self)
+            text = options.audio.count == 1 ? body : "{\"file\": \(jsonString(url.path)), \"result\": \(body)}"
+        } else if options.stream {
             text = try await asr.transcribeStreaming(
                 audio, chunk: options.chunk, right: options.right,
                 mode: options.mode, speakerEmbedding: speaker, vocabulary: vocabulary)
@@ -141,7 +156,7 @@ func run() async throws {
         }
         busy += clock.now - start
         audioSeconds += Double(audio.count) / Double(asr.config.sampleRate)
-        print(options.audio.count == 1 ? text : "\(url.path)\t\(text)")
+        print(options.audio.count == 1 || options.json ? text : "\(url.path)\t\(text)")
     }
     if options.timing && !options.audio.isEmpty {
         stderr(String(format: "load %.2f s; %d files, %.1f s of audio in %.3f s: RTFx %.1f",
@@ -152,6 +167,10 @@ func run() async throws {
 }
 
 func seconds(_ d: Duration) -> Double { d / .seconds(1) }
+
+func jsonString(_ s: String) -> String {
+    String(decoding: (try? JSONEncoder().encode(s)) ?? Data("\"\"".utf8), as: UTF8.self)
+}
 
 do {
     try await run()
