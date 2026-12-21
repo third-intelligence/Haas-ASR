@@ -378,6 +378,12 @@ overall. Pass `--mode intended` for intended style or `--out <dir>` to save hypo
 [asr-ja-noise-bench](https://huggingface.co/datasets/third-intelligence/asr-ja-noise-bench),
 see [`examples/evaluate_asr_ja_noise_bench.py`](examples/evaluate_asr_ja_noise_bench.py).
 
+## Contributing
+
+We welcome contributions! Our contribution guidelines are under construction; until they
+are published, please open an [issue](https://github.com/third-intelligence/Haas-ASR/issues)
+to discuss a change before sending a pull request.
+
 ## Acknowledgements
 
 Haas stands on the work of many people, and we are grateful to all of them.

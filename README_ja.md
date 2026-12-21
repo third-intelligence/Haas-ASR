@@ -290,6 +290,10 @@ uv run python examples/evaluate_asr_ja_bench.py \
 
 いずれのコマンドもベンチマークディレクトリ内のすべてのサブセットを評価し（`--subset` で一部のみ指定可能）、計測前に音声をメモリへ読み込み、サブセット別および全体の CER strict / flex / kana（[jacer](https://github.com/third-intelligence/jacer)）と RTFx を出力します。意図表記の評価には `--mode intended`、認識結果と `summary.json` の保存には `--out <dir>` を指定してください。[asr-ja-noise-bench](https://huggingface.co/datasets/third-intelligence/asr-ja-noise-bench) でのノイズ頑健性の評価は [`examples/evaluate_asr_ja_noise_bench.py`](examples/evaluate_asr_ja_noise_bench.py) を使用してください。
 
+## コントリビューション
+
+コントリビューションを歓迎します！コントリビューションガイドラインは現在準備中です。公開までの間は、プルリクエストを送る前に [Issue](https://github.com/third-intelligence/Haas-ASR/issues) で変更内容をご相談ください。
+
 ## 謝辞
 
 Haas は多くの方々の成果の上に成り立っており、深く感謝いたします。モデル構成は [NVIDIA NeMo](https://github.com/NVIDIA/NeMo) と [Parakeet-TDT](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2)（[FastConformer](https://arxiv.org/abs/2305.05084) エンコーダ + [Token-and-Duration Transducer](https://arxiv.org/abs/2304.06795) デコーダ）をベースとし、予測ネットワークには [Kimi Linear](https://arxiv.org/abs/2510.26692) の Kimi Delta Attention（カーネルは [flash-linear-attention](https://github.com/fla-org/flash-linear-attention)）を、学習パイプラインには [Lhotse](https://github.com/lhotse-speech/lhotse) を使用しています。話者エンコーダには [ReDimNet2](https://github.com/PalabraAI/redimnet2)（Yakovlev & Okhotnikov, [arXiv 2603.11841](https://arxiv.org/abs/2603.11841); MIT）、オンデバイスランタイムには [ggml](https://github.com/ggml-org/ggml)・[Core ML Tools](https://github.com/apple/coremltools)・[ONNX Runtime](https://onnxruntime.ai/)、話者ラベルの例とデモには NVIDIA の [Nemotron-3-Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization)（OpenMDW-1.1）を使用しています。
