@@ -290,7 +290,7 @@ uv run python examples/evaluate_asr_ja_bench.py \
 
 いずれのコマンドもベンチマークディレクトリ内のすべてのサブセットを評価し（`--subset` で一部のみ指定可能）、計測前に音声をメモリへ読み込み、サブセット別および全体の CER strict / flex / kana（[jacer](https://github.com/third-intelligence/jacer)）と RTFx を出力します。意図表記の評価には `--mode intended`、認識結果と `summary.json` の保存には `--out <dir>` を指定してください。[asr-ja-noise-bench](https://huggingface.co/datasets/third-intelligence/asr-ja-noise-bench) でのノイズ頑健性の評価は [`examples/evaluate_asr_ja_noise_bench.py`](examples/evaluate_asr_ja_noise_bench.py) を使用してください。
 
-## コントリビューション
+## Haas-ASR へのコントリビューション
 
 コントリビューションを歓迎します！コントリビューションガイドラインは現在準備中です。公開までの間は、プルリクエストを送る前に [Issue](https://github.com/third-intelligence/Haas-ASR/issues) で変更内容をご相談ください。
 
