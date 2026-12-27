@@ -25,6 +25,7 @@ import hashlib
 import json
 
 import numpy as np
+import torch
 
 from haas_asr.audio import SAMPLE_RATE
 from haas_asr.modes import decoding_computer
@@ -214,7 +215,10 @@ def enable(model) -> None:
     with open_dict(decoding):
         decoding.strategy = "greedy_batch"  # the label-looping decoder boosting runs in
         decoding.greedy.enable_per_stream_biasing = True
-    model.change_decoding_strategy(decoding, verbose=False)
+    # NeMo allocates a persistent biasing multi-model here. Its parameters must
+    # support in-place updates after a device move and across inference contexts.
+    with torch.inference_mode(False), torch.no_grad():
+        model.change_decoding_strategy(decoding, verbose=False)
 
 
 def requests(vocabulary: Vocabulary, count: int, tokenizer) -> list:
